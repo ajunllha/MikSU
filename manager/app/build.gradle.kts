@@ -27,8 +27,8 @@ val managerVersionName = rootProject.extra["managerVersionName"] as String
 val bundledKernelVersionCode = rootProject.extra["bundledKernelVersionCode"] as Int
 
 val isPrBuild = project.findProperty("IS_PR_BUILD")?.toString()?.toBoolean() ?: false
-val defaultManagerPackageName = if (isPrBuild) "io.milksu.manager.pr" else "io.milksu.manager"
-val defaultManagerName = if (isPrBuild) "MilkSU PR" else "MilkSU"
+val defaultManagerPackageName = if (isPrBuild) "io.x39n.manager.pr" else "io.x39n.manager"
+val defaultManagerName = if (isPrBuild) "39su78 PR" else "39su78"
 val managerPackageName = project.findProperty("KSU_PACKAGE_NAME")?.toString() ?: defaultManagerPackageName
 require(!Regex("^(me\\.weishu\\.kernelsu|com\\.rifsxd\\.ksunext)(\\..*)?$").matches(managerPackageName)) {
     "MilkSU must use its own application ID; upstream Manager identities are reserved."
