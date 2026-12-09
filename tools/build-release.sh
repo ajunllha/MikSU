@@ -137,7 +137,7 @@ PY
             -Pkotlin.compiler.execution.strategy=in-process
             -Pandroid.injected.testOnly=false
             --init-script "$signing_init"
-            "-PKSU_PACKAGE_NAME=$MILKSU_PACKAGE_NAME" -PKSU_NAME=MilkSU
+            "-PKSU_PACKAGE_NAME=$MILKSU_PACKAGE_NAME" -PKSU_NAME=39su78
             "-PMILKSU_ABIS=$abis"
         )
         case "$stage" in
