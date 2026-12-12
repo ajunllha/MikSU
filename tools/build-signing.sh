@@ -55,9 +55,9 @@ else
             -destkeystore "$staging/store.p12" -deststoretype PKCS12 \
             -destalias "$alias_name" -deststorepass:file "$staging/password" \
             -destkeypass:file "$staging/password"
-        keytool -exportcert -keystore "$private/milksu-dev.p12" -alias milksu-dev \
+        keytool -exportcert -storetype PKCS12 -keystore "$private/milksu-dev.p12" -alias milksu-dev \
             -storepass:file "$private/keystore-password" -file "$staging/original.der"
-        keytool -exportcert -keystore "$staging/store.p12" -alias "$alias_name" \
+        keytool -exportcert -storetype PKCS12 -keystore "$staging/store.p12" -alias "$alias_name" \
             -storepass:file "$staging/password" -file "$staging/promoted.der"
         cmp "$staging/original.der" "$staging/promoted.der" ||
             milksu_die "Promotion changed the certificate; existing signing material was retained."
@@ -70,12 +70,12 @@ else
     mv "$staging/store.p12" "$store"
     mv "$staging/password" "$password_file"
 fi
-keytool -exportcert -keystore "$store" -alias "$alias_name" \
+keytool -exportcert -storetype PKCS12 -keystore "$store" -alias "$alias_name" \
     -storepass:file "$password_file" -file "$staging/certificate.der"
 if [[ "$promote" == true ]]; then
     [[ -s "$private/milksu-dev.p12" && -s "$private/keystore-password" ]] ||
         milksu_die "The existing MilkSU development identity is required to verify promotion."
-    keytool -exportcert -keystore "$private/milksu-dev.p12" -alias milksu-dev \
+    keytool -exportcert -storetype PKCS12 -keystore "$private/milksu-dev.p12" -alias milksu-dev \
         -storepass:file "$private/keystore-password" -file "$staging/expected-original.der"
     cmp "$staging/expected-original.der" "$staging/certificate.der" ||
         milksu_die "The existing release certificate differs from the development identity; signing material was retained."
@@ -87,10 +87,10 @@ if [[ "$compact" == true && $(stat -c%s "$staging/certificate.der") -gt 1024 ]];
         cp "$store" "$private/$stem-oversize-original.p12"
         cp "$staging/certificate.der" "$private/$stem-oversize-original.der"
     fi
-    keytool -selfcert -keystore "$store" -alias "$alias_name" \
+    keytool -selfcert -storetype PKCS12 -keystore "$store" -alias "$alias_name" \
         -dname 'CN=StarSU' -validity 10000 -sigalg SHA256withRSA \
         -storepass:file "$password_file" -keypass:file "$password_file"
-    keytool -exportcert -keystore "$store" -alias "$alias_name" \
+    keytool -exportcert -storetype PKCS12 -keystore "$store" -alias "$alias_name" \
         -storepass:file "$password_file" -file "$staging/certificate.der"
     after="$(openssl x509 -inform DER -in "$staging/certificate.der" -pubkey -noout |
         openssl pkey -pubin -outform DER | sha256sum)"
@@ -107,7 +107,7 @@ profile, stem, password_name = sys.argv[4:7]
 cert = (private / (stem + ".der")).read_bytes()
 metadata = {
     "package_name": sys.argv[2],
-    "key_alias": stem,
+    "key_alias": "easysu",
     "certificate_der": str(private / (stem + ".der")),
     "keystore": str(private / (stem + ".p12")),
     "password_file": str(private / password_name),

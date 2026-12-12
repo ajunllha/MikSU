@@ -1,0 +1,189 @@
+name: Build StarSU
+
+on:
+  workflow_dispatch:
+    inputs:
+      kmi_scope:
+        description: KMI coverage
+        type: choice
+        default: all
+        options:
+          - android14-6.1
+          - all
+
+permissions:
+  contents: read
+
+concurrency:
+  group: milksu-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      MILKSU_CACHE: /opt/milksu
+      MILKSU_JOBS: 2
+      MILKSU_ABIS: 'arm64-v8a x86_64'
+      MILKSU_DDK_RELEASE: '20260828'
+      MILKSU_SIGNING_PROFILE: release
+      MILKSU_REQUIRE_RELEASE_SIGNING: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+         distribution: 'temurin'
+         java-version: '21'
+    
+
+      - name: Check build scripts
+        shell: bash
+        run: |
+          for script in tools/build-*.sh tools/bootstrap-*.sh; do
+            bash -n "$script"
+          done
+
+      - name: Prepare pinned Linux tools
+        shell: bash
+        run: |
+          sudo env MILKSU_ROOT="$GITHUB_WORKSPACE" MILKSU_CACHE="$MILKSU_CACHE" bash tools/bootstrap-milksu.sh all
+          sudo env MILKSU_ROOT="$GITHUB_WORKSPACE" MILKSU_CACHE="$MILKSU_CACHE" bash tools/bootstrap-kpatch-toolchain.sh
+
+      - name: Restore dedicated StarSU release signing key
+        env:
+          MILKSU_RELEASE_KEYSTORE_B64: ${{ secrets.MILKSU_RELEASE_KEYSTORE_B64 }}
+          MILKSU_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.MILKSU_RELEASE_KEYSTORE_PASSWORD }}
+        shell: bash
+        run: |
+          sudo --preserve-env=MILKSU_RELEASE_KEYSTORE_B64,MILKSU_RELEASE_KEYSTORE_PASSWORD python3 - "$GITHUB_WORKSPACE/out/private" <<'PY'
+          import base64, io, os, pathlib, re, sys, zipfile
+          os.umask(0o077)
+          key = os.environ.get("MILKSU_RELEASE_KEYSTORE_B64", "")
+          password = os.environ.get("MILKSU_RELEASE_KEYSTORE_PASSWORD", "")
+          if not key or not password:
+              raise SystemExit("Configure the two StarSU release signing secrets (MILKSU_RELEASE_KEYSTORE_B64 / MILKSU_RELEASE_KEYSTORE_PASSWORD) before running this workflow")
+          private = pathlib.Path(sys.argv[1])
+          private.mkdir(parents=True, mode=0o700, exist_ok=True)
+          private.chmod(0o700)
+          store = private / "milksu-release.p12"
+          password_file = private / "release-password"
+          raw = re.sub(r"\s+", "", key)
+          raw += "=" * (-len(raw) % 4)
+          data = base64.b64decode(raw)
+          for _ in range(3):
+              if data[:2] == b"PK" and zipfile.is_zipfile(io.BytesIO(data)):
+                  archive = zipfile.ZipFile(io.BytesIO(data))
+                  names = [n for n in archive.namelist() if n.lower().endswith((".p12", ".jks", ".keystore"))]
+                  if names:
+                      data = archive.read(names[0])
+                      continue
+              try:
+                  text = data.strip().decode("ascii")
+              except Exception:
+                  break
+              compact = re.sub(r"\s+", "", text)
+              if len(compact) >= 100 and re.fullmatch(r"[A-Za-z0-9+/=_-]+", compact):
+                  try:
+                      data = base64.b64decode(compact + "=" * (-len(compact) % 4))
+                      continue
+                  except Exception:
+                      break
+              break
+          print("keystore bytes:", len(data), "magic:", data[:4].hex())
+          store.write_bytes(data)
+          password_file.write_text(password + "\n")
+          store.chmod(0o600)
+          password_file.chmod(0o600)
+          PY
+          store="$GITHUB_WORKSPACE/out/private/milksu-release.p12"
+          magic="$(sudo od -An -tx1 -N4 "$store" | tr -d ' \n')"
+          case "$magic" in
+            feedfeed) src_type=JKS ;;
+            cececece) src_type=JCEKS ;;
+            3082*) src_type=PKCS12 ;;
+            *) echo "::error::Decoded MILKSU_RELEASE_KEYSTORE_B64 is not a PKCS12/JKS keystore (magic=$magic). Re-check the secret value."; exit 1 ;;
+          esac
+          echo "keystore type: $src_type"
+          if [ "$src_type" != "PKCS12" ]; then
+            sudo keytool -importkeystore -noprompt -srckeystore "$store" -srcstoretype "$src_type" -srcalias easysu -srcstorepass:file "$GITHUB_WORKSPACE/out/private/release-password" -destkeystore "$store.pkcs12" -deststoretype PKCS12 -destalias easysu -deststorepass:file "$GITHUB_WORKSPACE/out/private/release-password" -destkeypass:file "$GITHUB_WORKSPACE/out/private/release-password"
+            sudo mv "$store.pkcs12" "$store"
+            sudo chmod 600 "$store"
+          fi
+          sudo --preserve-env=MILKSU_SIGNING_PROFILE,MILKSU_REQUIRE_RELEASE_SIGNING env MILKSU_ROOT="$GITHUB_WORKSPACE" MILKSU_CACHE="$MILKSU_CACHE" bash tools/build-signing.sh
+
+      - name: Validate Rust and build priority ARM64 modules
+        shell: bash
+        run: |
+          sudo --preserve-env=MILKSU_SIGNING_PROFILE,MILKSU_REQUIRE_RELEASE_SIGNING env MILKSU_ROOT="$GITHUB_WORKSPACE" MILKSU_CACHE="$MILKSU_CACHE" bash tools/build-rust.sh android-check
+          sudo --preserve-env=MILKSU_SIGNING_PROFILE,MILKSU_REQUIRE_RELEASE_SIGNING env MILKSU_ROOT="$GITHUB_WORKSPACE" MILKSU_CACHE="$MILKSU_CACHE" bash tools/build-rust.sh android-clippy
+          sudo --preserve-env=MILKSU_SIGNING_PROFILE,MILKSU_REQUIRE_RELEASE_SIGNING env MILKSU_ROOT="$GITHUB_WORKSPACE" MILKSU_CACHE="$MILKSU_CACHE" bash tools/build-rust.sh format-check
+          sudo --preserve-env=MILKSU_SIGNING_PROFILE,MILKSU_REQUIRE_RELEASE_SIGNING env MILKSU_ROOT="$GITHUB_WORKSPACE" MILKSU_CACHE="$MILKSU_CACHE" bash tools/build-lkm.sh android14-6.1 both
+
+      - name: Build real 5.10 regression assets and run all host tests
+        shell: bash
+        run: |
+          sudo --preserve-env=MILKSU_SIGNING_PROFILE,MILKSU_REQUIRE_RELEASE_SIGNING env MILKSU_ROOT="$GITHUB_WORKSPACE" MILKSU_CACHE="$MILKSU_CACHE" python3 tools/build-matrix.py --priority-already-passed --kmi android12-5.10 --stage-assets
+          sudo --preserve-env=MILKSU_SIGNING_PROFILE,MILKSU_REQUIRE_RELEASE_SIGNING env MILKSU_ROOT="$GITHUB_WORKSPACE" MILKSU_CACHE="$MILKSU_CACHE" bash tools/build-rust.sh host-tests
+
+      - name: Build remaining KMI modules
+        if: inputs.kmi_scope == 'all'
+        shell: bash
+        run: |
+          for kmi in android13-5.10 android13-5.15 android14-5.15 android16-6.12; do
+            sudo --preserve-env=MILKSU_SIGNING_PROFILE,MILKSU_REQUIRE_RELEASE_SIGNING env MILKSU_ROOT="$GITHUB_WORKSPACE" MILKSU_CACHE="$MILKSU_CACHE" bash tools/build-lkm.sh "$kmi" both
+          done
+
+      - name: Build KPatch, ksuinit, ksud, Manager and signed repack
+        shell: bash
+        env:
+          MILKSU_REQUIRE_FULL_MATRIX: ${{ inputs.kmi_scope == 'all' && '1' || '0' }}
+        run: |
+          sudo --preserve-env=MILKSU_SIGNING_PROFILE,MILKSU_REQUIRE_RELEASE_SIGNING env MILKSU_ROOT="$GITHUB_WORKSPACE" MILKSU_CACHE="$MILKSU_CACHE" bash tools/build-kpatch.sh
+          sudo --preserve-env=MILKSU_SIGNING_PROFILE,MILKSU_REQUIRE_RELEASE_SIGNING env MILKSU_ROOT="$GITHUB_WORKSPACE" MILKSU_CACHE="$MILKSU_CACHE" bash tools/build-host.sh
+          sudo --preserve-env=MILKSU_SIGNING_PROFILE,MILKSU_REQUIRE_RELEASE_SIGNING env MILKSU_ROOT="$GITHUB_WORKSPACE" MILKSU_CACHE="$MILKSU_CACHE" bash tools/build-release.sh snapshot --source-ready
+          for stage in ksuinit ksud manager repack; do
+            sudo --preserve-env=MILKSU_SIGNING_PROFILE,MILKSU_REQUIRE_RELEASE_SIGNING env MILKSU_ROOT="$GITHUB_WORKSPACE" MILKSU_CACHE="$MILKSU_CACHE" MILKSU_ABIS="$MILKSU_ABIS" MILKSU_REQUIRE_FULL_MATRIX="$MILKSU_REQUIRE_FULL_MATRIX" bash tools/build-release.sh "$stage"
+          done
+
+      - name: Upload StarSU build products
+        uses: actions/upload-artifact@v7
+        with:
+          name: StarSU-universal
+          path: |
+            out/manager/*.apk
+            out/aarch64/*.ko
+            out/ksuinit/**
+            out/ksud/**
+            out/kpatch/**
+            out/tools/kptools
+            out/tools/ksud
+            out/manifests/**
+            out/toolchain/**
+          if-no-files-found: error
+
+      - name: Upload build logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: StarSU-build-logs
+          path: out/build-logs/
+
+      - name: Upload Manager
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: Manager
+          path: out/manager/*.apk
+          if-no-files-found: ignore
+
+      - name: Upload aarch64-android16-6.12-lkm
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: aarch64-android16-6.12-lkm
+          path: out/aarch64/android16-6.12_*.ko
+          if-no-files-found: ignore
