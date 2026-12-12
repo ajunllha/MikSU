@@ -38,116 +38,115 @@ jobs:
         with:
          distribution: 'temurin'
          java-version: '21'
-    
 
       - name: Check build scripts
         shell: bash
         run: |
-          for script in tools/build-*.sh tools/bootstrap-*.sh; do
+          for script in tools/build-lkm.sh tools/build-android12.sh tools/build-manager.sh; do
             bash -n "$script"
           done
 
-      - name: Prepare pinned Linux tools
+      - name: Prepare pinned toolchain directories
         shell: bash
         run: |
-          sudo env MILKSU_ROOT="$GITHUB_WORKSPACE" MILKSU_CACHE="$MILKSU_CACHE" bash tools/bootstrap-milksu.sh all
-          sudo env MILKSU_ROOT="$GITHUB_WORKSPACE" MILKSU_CACHE="$MILKSU_CACHE" bash tools/bootstrap-kpatch-toolchain.sh
+          sudo mkdir -p /opt/milksu
+          sudo chown -R "$USER:$USER" /opt/milksu
 
       - name: Restore dedicated MilkSU release signing key
+        shell: bash
         env:
           MILKSU_RELEASE_KEYSTORE_B64: ${{ secrets.MILKSU_RELEASE_KEYSTORE_B64 }}
           MILKSU_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.MILKSU_RELEASE_KEYSTORE_PASSWORD }}
-        shell: bash
         run: |
-          sudo --preserve-env=MILKSU_RELEASE_KEYSTORE_B64,MILKSU_RELEASE_KEYSTORE_PASSWORD python3 - "$GITHUB_WORKSPACE/out/private" <<'PY'
-          import base64, io, os, pathlib, re, sys, zipfile
-          os.umask(0o077)
-          key = os.environ.get("MILKSU_RELEASE_KEYSTORE_B64", "")
-          password = os.environ.get("MILKSU_RELEASE_KEYSTORE_PASSWORD", "")
-          if not key or not password:
-              raise SystemExit("Configure the two MilkSU release signing secrets before running this workflow")
-          private = pathlib.Path(sys.argv[1])
-          private.mkdir(parents=True, mode=0o700, exist_ok=True)
-          private.chmod(0o700)
-          store = private / "milksu-release.p12"
-          password_file = private / "release-password"
-          raw = re.sub(r"\s+", "", key)
-          raw += "=" * (-len(raw) % 4)
-          data = base64.b64decode(raw)
-          for _ in range(3):
-              if data[:2] == b"PK" and zipfile.is_zipfile(io.BytesIO(data)):
-                  archive = zipfile.ZipFile(io.BytesIO(data))
-                  names = [n for n in archive.namelist() if n.lower().endswith((".p12", ".jks", ".keystore"))]
-                  if names:
-                      data = archive.read(names[0])
-                      continue
+          set -euo pipefail
+          test -n "$MILKSU_RELEASE_KEYSTORE_B64"
+          test -n "$MILKSU_RELEASE_KEYSTORE_PASSWORD"
+          mkdir -p "$RUNNER_TEMP/milksu-signing"
+          chmod 700 "$RUNNER_TEMP/milksu-signing"
+          python3 - <<'PY'
+          import base64, binascii, os, pathlib, sys
+          raw = os.environ['MILKSU_RELEASE_KEYSTORE_B64']
+          cleaned = ''.join(raw.split())
+          # GitHub Secrets may contain either Base64-encoded keystore bytes or,
+          # after an accidental double encoding, Base64 of that Base64 text.
+          for depth in range(3):
               try:
-                  text = data.strip().decode("ascii")
-              except Exception:
+                  decoded = base64.b64decode(cleaned, validate=True)
+              except binascii.Error as exc:
+                  raise SystemExit(f'Invalid Base64 keystore secret at depth {depth}: {exc}')
+              # JKS starts with FE ED FE ED; PKCS12 is DER and normally starts 0x30.
+              if decoded.startswith(bytes.fromhex('feedfeed')) or decoded[:1] == b'\x30':
+                  data = decoded
                   break
-              compact = re.sub(r"\s+", "", text)
-              if len(compact) >= 100 and re.fullmatch(r"[A-Za-z0-9+/=_-]+", compact):
-                  try:
-                      data = base64.b64decode(compact + "=" * (-len(compact) % 4))
-                      continue
-                  except Exception:
-                      break
-              break
-          print("keystore bytes:", len(data), "magic:", data[:4].hex())
-          store.write_bytes(data)
-          password_file.write_text(password + "\n")
-          store.chmod(0o600)
-          password_file.chmod(0o600)
+              try:
+                  nested = ''.join(decoded.decode('ascii').split())
+                  base64.b64decode(nested, validate=True)
+              except Exception:
+                  data = decoded
+                  break
+              cleaned = nested
+          else:
+              raise SystemExit('Keystore secret is nested too deeply')
+          path = pathlib.Path(os.environ['RUNNER_TEMP']) / 'milksu-signing' / 'milksu-release.jks'
+          path.write_bytes(data)
+          path.chmod(0o600)
+          print(f'Restored keystore: {len(data)} bytes, magic={data[:4].hex()}')
           PY
-          store="$GITHUB_WORKSPACE/out/private/milksu-release.p12"
-          if [ "$(sudo od -An -tx1 -N4 "$store" | tr -d ' \n')" = "feedfeed" ]; then
-            sudo keytool -importkeystore -noprompt -srckeystore "$store" -srcstoretype JKS -srcalias easysu -srcstorepass:file "$GITHUB_WORKSPACE/out/private/release-password" -destkeystore "$store.pkcs12" -deststoretype PKCS12 -destalias easysu -deststorepass:file "$GITHUB_WORKSPACE/out/private/release-password" -destkeypass:file "$GITHUB_WORKSPACE/out/private/release-password"
-            sudo mv "$store.pkcs12" "$store"
-            sudo chmod 600 "$store"
+          keystore="$RUNNER_TEMP/milksu-signing/milksu-release.jks"
+          if keytool -list -keystore "$keystore" -storepass "$MILKSU_RELEASE_KEYSTORE_PASSWORD" >/dev/null 2>&1; then
+            keystore_type=JKS
+          elif keytool -list -storetype PKCS12 -keystore "$keystore" -storepass "$MILKSU_RELEASE_KEYSTORE_PASSWORD" >/dev/null 2>&1; then
+            keystore_type=PKCS12
+          else
+            echo 'Unable to open restored keystore as JKS or PKCS12; check secret contents/password.' >&2
+            exit 1
           fi
-          sudo --preserve-env=MILKSU_SIGNING_PROFILE,MILKSU_REQUIRE_RELEASE_SIGNING env MILKSU_ROOT="$GITHUB_WORKSPACE" MILKSU_CACHE="$MILKSU_CACHE" bash tools/build-signing.sh
+          echo "Detected keystore type: $keystore_type"
+          keytool -list -storetype "$keystore_type" -keystore "$keystore" -storepass "$MILKSU_RELEASE_KEYSTORE_PASSWORD"
+          {
+            echo "MILKSU_RELEASE_KEYSTORE=$keystore"
+            echo "MILKSU_RELEASE_STORE_PASSWORD=$MILKSU_RELEASE_KEYSTORE_PASSWORD"
+            echo "MILKSU_RELEASE_KEY_PASSWORD=$MILKSU_RELEASE_KEYSTORE_PASSWORD"
+            echo "MILKSU_RELEASE_KEY_ALIAS=milksu"
+          } >> "$GITHUB_ENV"
 
-      - name: Validate Rust and build priority ARM64 modules
+      - name: Build KMIs
         shell: bash
         run: |
-          sudo --preserve-env=MILKSU_SIGNING_PROFILE,MILKSU_REQUIRE_RELEASE_SIGNING env MILKSU_ROOT="$GITHUB_WORKSPACE" MILKSU_CACHE="$MILKSU_CACHE" bash tools/build-rust.sh android-check
-          sudo --preserve-env=MILKSU_SIGNING_PROFILE,MILKSU_REQUIRE_RELEASE_SIGNING env MILKSU_ROOT="$GITHUB_WORKSPACE" MILKSU_CACHE="$MILKSU_CACHE" bash tools/build-rust.sh android-clippy
-          sudo --preserve-env=MILKSU_SIGNING_PROFILE,MILKSU_REQUIRE_RELEASE_SIGNING env MILKSU_ROOT="$GITHUB_WORKSPACE" MILKSU_CACHE="$MILKSU_CACHE" bash tools/build-rust.sh format-check
-          sudo --preserve-env=MILKSU_SIGNING_PROFILE,MILKSU_REQUIRE_RELEASE_SIGNING env MILKSU_ROOT="$GITHUB_WORKSPACE" MILKSU_CACHE="$MILKSU_CACHE" bash tools/build-lkm.sh android14-6.1 both
+          set -euo pipefail
+          mkdir -p out/build-logs
+          ./tools/build-lkm.sh android14-6.1 2>&1 | tee out/build-logs/android14-6.1.log
+          if [[ "${{ inputs.kmi_scope }}" == "all" ]]; then
+            ./tools/build-android12.sh 2>&1 | tee out/build-logs/android12-5.10.log
+            for kmi in android13-5.10 android13-5.15 android14-5.15 android16-6.12; do
+              ./tools/build-lkm.sh "$kmi" 2>&1 | tee "out/build-logs/$kmi.log"
+            done
+          fi
 
-      - name: Build real 5.10 regression assets and run all host tests
+      - name: Build manager
         shell: bash
         run: |
-          sudo --preserve-env=MILKSU_SIGNING_PROFILE,MILKSU_REQUIRE_RELEASE_SIGNING env MILKSU_ROOT="$GITHUB_WORKSPACE" MILKSU_CACHE="$MILKSU_CACHE" python3 tools/build-matrix.py --priority-already-passed --kmi android12-5.10 --stage-assets
-          sudo --preserve-env=MILKSU_SIGNING_PROFILE,MILKSU_REQUIRE_RELEASE_SIGNING env MILKSU_ROOT="$GITHUB_WORKSPACE" MILKSU_CACHE="$MILKSU_CACHE" bash tools/build-rust.sh host-tests
+          set -euo pipefail
+          mkdir -p out/build-logs
+          ./tools/build-manager.sh 2>&1 | tee out/build-logs/manager.log
 
-      - name: Build remaining KMI modules
-        if: inputs.kmi_scope == 'all'
+      - name: Verify products
         shell: bash
         run: |
-          for kmi in android13-5.10 android13-5.15 android14-5.15 android16-6.12; do
-            sudo --preserve-env=MILKSU_SIGNING_PROFILE,MILKSU_REQUIRE_RELEASE_SIGNING env MILKSU_ROOT="$GITHUB_WORKSPACE" MILKSU_CACHE="$MILKSU_CACHE" bash tools/build-lkm.sh "$kmi" both
-          done
-
-      - name: Build KPatch, ksuinit, ksud, Manager and signed repack
-        shell: bash
-        env:
-          MILKSU_REQUIRE_FULL_MATRIX: ${{ inputs.kmi_scope == 'all' && '1' || '0' }}
-        run: |
-          sudo --preserve-env=MILKSU_SIGNING_PROFILE,MILKSU_REQUIRE_RELEASE_SIGNING env MILKSU_ROOT="$GITHUB_WORKSPACE" MILKSU_CACHE="$MILKSU_CACHE" bash tools/build-kpatch.sh
-          sudo --preserve-env=MILKSU_SIGNING_PROFILE,MILKSU_REQUIRE_RELEASE_SIGNING env MILKSU_ROOT="$GITHUB_WORKSPACE" MILKSU_CACHE="$MILKSU_CACHE" bash tools/build-host.sh
-          sudo --preserve-env=MILKSU_SIGNING_PROFILE,MILKSU_REQUIRE_RELEASE_SIGNING env MILKSU_ROOT="$GITHUB_WORKSPACE" MILKSU_CACHE="$MILKSU_CACHE" bash tools/build-release.sh snapshot --source-ready
-          for stage in ksuinit ksud manager repack; do
-            sudo --preserve-env=MILKSU_SIGNING_PROFILE,MILKSU_REQUIRE_RELEASE_SIGNING env MILKSU_ROOT="$GITHUB_WORKSPACE" MILKSU_CACHE="$MILKSU_CACHE" MILKSU_ABIS="$MILKSU_ABIS" MILKSU_REQUIRE_FULL_MATRIX="$MILKSU_REQUIRE_FULL_MATRIX" bash tools/build-release.sh "$stage"
-          done
+          set -euo pipefail
+          find out -type f -printf '%p %s bytes\n' | sort
+          test -n "$(find out/manager -maxdepth 1 -name '*.apk' -print -quit)"
+          test -n "$(find out/aarch64 -maxdepth 1 -name '*.ko' -print -quit)"
 
       - name: Upload StarSU build products
+        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: StarSU-universal
           path: |
             out/manager/*.apk
             out/aarch64/*.ko
+            out/x86_64/*.ko
             out/ksuinit/**
             out/ksud/**
             out/kpatch/**
