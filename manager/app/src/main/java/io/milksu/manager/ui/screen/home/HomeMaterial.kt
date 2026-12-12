@@ -1,5 +1,6 @@
 package io.milksu.manager.ui.screen.home
 
+import io.milksu.manager.ui.component.easySuSeaCard
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -83,6 +84,8 @@ fun HomePagerMaterial(
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
 
     ExpressiveScaffold(
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
+        contentColor = androidx.compose.ui.graphics.Color.White,
         topBar = { TopBar(scrollBehavior = scrollBehavior) },
         contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
     ) { innerPadding ->
@@ -94,6 +97,7 @@ fun HomePagerMaterial(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(13.dp)
         ) {
+            io.milksu.manager.ui.component.EasySuHero(Modifier.fillMaxWidth().height(132.dp))
             if (state.checkUpdateEnabled) {
                 UpdateCard(state = state, actions = actions)
             }
@@ -184,7 +188,7 @@ private fun TopBar(
     scrollBehavior: TopAppBarScrollBehavior? = null
 ) {
     LargeFlexibleTopAppBar(
-        title = { Text("MilkSU") },
+        title = { Text("StarSU") },
         actions = { RebootListPopup() },
         colors = expressiveTopAppBarColors(),
         windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
@@ -254,9 +258,9 @@ private fun StatusCard(
         } else null
 
         Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = containerColor,
-            contentColor = contentColor,
+            modifier = Modifier.fillMaxWidth().easySuSeaCard(R.drawable.easysu_card_sea_1, androidx.compose.foundation.shape.RoundedCornerShape(28.dp)),
+            color = Color.Transparent,
+            contentColor = Color.White,
             shape = MaterialTheme.shapes.large,
             onClick = {
                 if (!state.isLateLoadMode) {

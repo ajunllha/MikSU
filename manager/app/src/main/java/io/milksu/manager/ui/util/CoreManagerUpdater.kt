@@ -77,7 +77,7 @@ object CoreManagerUpdater {
                     )
                     app.startActivity(Intent(Intent.ACTION_VIEW).apply {
                         setDataAndType(uri, APK_TYPE)
-                        clipData = ClipData.newRawUri("MilkSU update", uri)
+                        clipData = ClipData.newRawUri("StarSU update", uri)
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
                     })
                     Outcome.INSTALLER_OPENED

@@ -1,5 +1,6 @@
 package io.milksu.manager.ui.screen.home
 
+import io.milksu.manager.ui.component.easySuSeaCard
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -101,6 +102,7 @@ fun HomePagerMiuix(
     val blurActive = backdrop != null
     val barColor = if (blurActive) Color.Transparent else colorScheme.surface
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             TopBar(
                 scrollBehavior = scrollBehavior,
@@ -164,6 +166,7 @@ fun HomePagerMiuix(
                         if (state.showRootWarning) {
                             WarningCard(stringResource(id = R.string.grant_root_failed))
                         }
+                        io.milksu.manager.ui.component.EasySuHero(Modifier.fillMaxWidth().height(132.dp))
                         StatusCard(
                             state = state,
                             actions = actions,
@@ -233,7 +236,7 @@ private fun TopBar(
     BlurredBar(backdrop) {
         TopAppBar(
             color = barColor,
-            title = "MilkSU",
+            title = "StarSU",
             actions = {
                 RebootListPopupMiuix()
             },
@@ -272,14 +275,8 @@ private fun StatusCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.defaultColors(
-                            color = when {
-                                isDynamicColor -> colorScheme.secondaryContainer
-                                isInDarkTheme() -> Color(0xFF1A3825)
-                                else -> Color(0xFFDFFAE4)
-                            }
-                        ),
+                        modifier = Modifier.fillMaxWidth().easySuSeaCard(R.drawable.easysu_card_sea_1, androidx.compose.foundation.shape.RoundedCornerShape(28.dp)),
+                        colors = CardDefaults.defaultColors(color = Color.Transparent),
                         onClick = {
                             if (!state.isLateLoadMode) {
                                 actions.onInstallClick()

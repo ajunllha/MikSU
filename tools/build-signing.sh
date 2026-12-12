@@ -30,7 +30,7 @@ esac
     milksu_die "Release certificates must retain their exact signing identity."
 store="$private/$stem.p12"
 password_file="$private/$password_name"
-alias_name="$stem"
+alias_name="easysu"
 staging="$(mktemp -d "$private/.signing.XXXXXXXX")"
 cleanup() {
     rm -f -- "$staging/"*
@@ -64,7 +64,7 @@ else
     else
         keytool -genkeypair -noprompt -storetype PKCS12 -keystore "$staging/store.p12" \
             -alias "$alias_name" -keyalg RSA -keysize 3072 -sigalg SHA256withRSA \
-            -validity 10000 -dname 'CN=MilkSU' \
+            -validity 10000 -dname 'CN=StarSU' \
             -storepass:file "$staging/password" -keypass:file "$staging/password"
     fi
     mv "$staging/store.p12" "$store"
@@ -88,7 +88,7 @@ if [[ "$compact" == true && $(stat -c%s "$staging/certificate.der") -gt 1024 ]];
         cp "$staging/certificate.der" "$private/$stem-oversize-original.der"
     fi
     keytool -selfcert -keystore "$store" -alias "$alias_name" \
-        -dname 'CN=MilkSU' -validity 10000 -sigalg SHA256withRSA \
+        -dname 'CN=StarSU' -validity 10000 -sigalg SHA256withRSA \
         -storepass:file "$password_file" -keypass:file "$password_file"
     keytool -exportcert -keystore "$store" -alias "$alias_name" \
         -storepass:file "$password_file" -file "$staging/certificate.der"

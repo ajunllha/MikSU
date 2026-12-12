@@ -271,6 +271,8 @@ fun ModulePagerMaterial(
     }
 
     ExpressiveScaffold(
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
+        contentColor = androidx.compose.ui.graphics.Color.White,
         topBar = {
             SearchAppBar(
                 title = { Text(stringResource(R.string.module)) },
@@ -553,7 +555,7 @@ private fun ModuleShortcutSheet(
     fun copyShortcutUrl() {
         val url = shortcutState.buildShortcutUrl() ?: return
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText("MilkSU deep link", url))
+        clipboard.setPrimaryClip(ClipData.newPlainText("StarSU deep link", url))
         Toast.makeText(context, resources.getString(R.string.module_shortcut_scheme_copied), Toast.LENGTH_SHORT).show()
     }
 

@@ -255,7 +255,7 @@ fn main() {
 
     let (code, name) = get_release_version().expect("Read shared MilkSU release version");
     if env::var("KSU_PACKAGE_NAME").is_err() {
-        println!("cargo:rustc-env=KSU_PACKAGE_NAME=io.milksu.manager");
+        println!("cargo:rustc-env=KSU_PACKAGE_NAME=com.kaer.starsu");
     }
     println!("cargo:rustc-env=VERSION_CODE={code}");
     println!("cargo:rustc-env=VERSION_NAME={name}");

@@ -86,6 +86,8 @@ fun SettingPagerMaterial(
     )
 
     ExpressiveScaffold(
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
+        contentColor = androidx.compose.ui.graphics.Color.White,
         topBar = {
             TopBar(scrollBehavior = scrollBehavior)
         },
@@ -250,25 +252,6 @@ fun SettingPagerMaterial(
                                 enabled = uiState.avcSpoofStatus == "supported" && !uiState.avcSpoofBusy,
                                 checked = uiState.isAvcSpoofEnabled,
                                 onCheckedChange = actions.onSetAvcSpoofEnabled
-                            )
-                        },
-                        {
-                            val managerHideSummary = when {
-                                uiState.managerHideBusy -> stringResource(
-                                    if (uiState.isManagerHidden) R.string.settings_manager_hide_restoring
-                                    else R.string.settings_manager_hide_hiding
-                                )
-                                uiState.managerHideError != null -> uiState.managerHideError
-                                !uiState.managerHideSupported -> stringResource(R.string.settings_manager_hide_unsupported)
-                                else -> stringResource(R.string.settings_manager_hide_summary)
-                            }
-                            SegmentedSwitchItem(
-                                icon = Icons.Filled.VisibilityOff,
-                                title = stringResource(R.string.settings_manager_hide),
-                                summary = managerHideSummary,
-                                enabled = uiState.managerHideSupported && !uiState.managerHideBusy,
-                                checked = uiState.isManagerHidden,
-                                onCheckedChange = actions.onSetManagerHidden
                             )
                         },
                         {

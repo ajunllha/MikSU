@@ -87,6 +87,7 @@ fun SettingPagerMiuix(
     val showSendLogDialog = rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             BlurredBar(backdrop) {
                 TopAppBar(
@@ -310,34 +311,6 @@ fun SettingPagerMiuix(
                                 onCheckedChange = actions.onSetAvcSpoofEnabled
                             )
 
-                            val managerHideSummary = when {
-                                uiState.managerHideBusy -> stringResource(
-                                    if (uiState.isManagerHidden) R.string.settings_manager_hide_restoring
-                                    else R.string.settings_manager_hide_hiding
-                                )
-                                uiState.managerHideError != null -> uiState.managerHideError
-                                !uiState.managerHideSupported -> stringResource(R.string.settings_manager_hide_unsupported)
-                                else -> stringResource(R.string.settings_manager_hide_summary)
-                            }
-                            SwitchPreference(
-                                title = stringResource(R.string.settings_manager_hide),
-                                summary = managerHideSummary,
-                                startAction = {
-                                    Icon(
-                                        Icons.Rounded.VisibilityOff,
-                                        modifier = Modifier.padding(end = 6.dp),
-                                        contentDescription = stringResource(R.string.settings_manager_hide),
-                                        tint = if (uiState.managerHideSupported && !uiState.managerHideBusy) {
-                                            colorScheme.onBackground
-                                        } else {
-                                            colorScheme.disabledOnSecondaryVariant
-                                        }
-                                    )
-                                },
-                                enabled = uiState.managerHideSupported && !uiState.managerHideBusy,
-                                checked = uiState.isManagerHidden,
-                                onCheckedChange = actions.onSetManagerHidden
-                            )
 
                             val sulogSummary = when (uiState.sulogStatus) {
                                 "unsupported" -> stringResource(id = R.string.feature_status_unsupported_summary)

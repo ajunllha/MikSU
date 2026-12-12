@@ -27,16 +27,16 @@ val managerVersionName = rootProject.extra["managerVersionName"] as String
 val bundledKernelVersionCode = rootProject.extra["bundledKernelVersionCode"] as Int
 
 val isPrBuild = project.findProperty("IS_PR_BUILD")?.toString()?.toBoolean() ?: false
-val defaultManagerPackageName = if (isPrBuild) "io.x39n.manager.pr" else "io.x39n.manager"
-val defaultManagerName = if (isPrBuild) "39su78 PR" else "39su78"
+val defaultManagerPackageName = "com.kaer.starsu"
+val defaultManagerName = "StarSU"
 val managerPackageName = project.findProperty("KSU_PACKAGE_NAME")?.toString() ?: defaultManagerPackageName
 require(!Regex("^(me\\.weishu\\.kernelsu|com\\.rifsxd\\.ksunext)(\\..*)?$").matches(managerPackageName)) {
-    "MilkSU must use its own application ID; upstream Manager identities are reserved."
+    "StarSU must use its own application ID; upstream Manager identities are reserved."
 }
 val managerName = project.findProperty("KSU_NAME")?.toString() ?: defaultManagerName
 val milkSuUpdateUrl = providers.gradleProperty("MILKSU_UPDATE_URL")
     .orElse(providers.environmentVariable("MILKSU_UPDATE_URL"))
-    .orElse("https://api.github.com/repos/Xiaogugtfgdfhgrh/MikSU/releases/latest").get().trim()
+    .orElse("https://api.github.com/repos/ajunllha/MikSU/releases/latest").get().trim()
 val coreUpdateEnabled = !isPrBuild && milkSuUpdateUrl.isNotEmpty()
 require(!coreUpdateEnabled || runCatching {
     val uri = URI(milkSuUpdateUrl)

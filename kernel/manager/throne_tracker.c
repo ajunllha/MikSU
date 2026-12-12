@@ -275,18 +275,9 @@ out:
 
 static void refresh_hidden_manager(struct list_head *uid_data)
 {
-    struct uid_data *entry;
-    struct ksu_manager_identity_record identity;
-    uid_t appid = KSU_INVALID_APPID;
-    list_for_each_entry(entry, uid_data, list) {
-        if (entry->uid >= 10000 && entry->uid < KSU_PER_USER_RANGE &&
-            read_hidden_identity(entry->package, &identity)) {
-            appid = search_manager("/data/app", 2, uid_data, &identity);
-            if (appid != KSU_INVALID_APPID)
-                break;
-        }
-    }
-    WRITE_ONCE(ksu_hidden_manager_appid, appid);
+    /* StarSU: dynamic/hidden manager disabled; only KSU_PACKAGE_NAME with the pinned certificate is recognized. */
+    (void)uid_data;
+    WRITE_ONCE(ksu_hidden_manager_appid, KSU_INVALID_APPID);
 }
 
 static bool is_uid_exist(uid_t uid, char *package, void *data)

@@ -50,7 +50,7 @@ class AppRuntime : Application(), ViewModelStoreOwner {
             runCatching {
                 HiddenApiBypass.addHiddenApiExemptions("Landroid/content/pm/ApplicationInfo;->setEnableOnBackInvokedCallback")
             }.onFailure {
-                android.util.Log.w("MilkSU", "Predictive back configuration is unavailable", it)
+                android.util.Log.w("StarSU", "Predictive back configuration is unavailable", it)
             }
             setEnableOnBackInvokedCallback(applicationInfo, enable)
         }

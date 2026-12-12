@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the eight ARM64 KMI pairs, with a priority 6.1 gate and bounded concurrency."""
+"""Build the six ARM64 KMI pairs, with a priority 6.1 gate and bounded concurrency."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import json
@@ -11,7 +11,7 @@ import time
 
 KMIS = (
     "android14-6.1", "android12-5.10", "android13-5.10", "android13-5.15",
-    "android14-5.15", "android15-6.6", "android16-6.12", "android17-6.18",
+    "android14-5.15", "android16-6.12",
 )
 
 

@@ -1,7 +1,7 @@
 package io.milksu.manager.data.model
 
 enum class MainTab {
-    HOME, KPM, SUPERUSER, MODULE, SETTINGS;
+    HOME, KPM, SUPERUSER, MODULE, TERMINAL, SETTINGS;
 
     companion object {
         fun visible(kpmEnabled: Boolean): List<MainTab> =

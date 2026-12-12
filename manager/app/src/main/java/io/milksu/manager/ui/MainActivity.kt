@@ -70,6 +70,12 @@ import io.milksu.manager.data.model.MainTab
 import io.milksu.manager.ui.screen.kpm.KpmPager
 import io.milksu.manager.ui.screen.kpm.RootUnavailableContent
 import io.milksu.manager.ui.component.bottombar.BottomBar
+import io.milksu.manager.ui.component.EasySuAnimatedBackground
+import io.milksu.manager.ui.component.EasySuPageBackground
+import io.milksu.manager.ui.component.EasySuPageBackgrounds
+import io.milksu.manager.ui.component.LocalEasySuPageBackground
+import io.milksu.manager.ui.component.splash.SplashScreen
+import io.milksu.manager.ui.screen.terminal.TerminalPage
 import io.milksu.manager.ui.component.bottombar.MainPagerState
 import io.milksu.manager.ui.component.bottombar.NavigationBadgeState
 import io.milksu.manager.ui.component.bottombar.SideRail
@@ -104,7 +110,6 @@ import io.milksu.manager.ui.theme.LocalEnableFloatingBottomBarBlur
 import io.milksu.manager.ui.theme.LocalEnableNavigationBadge
 import io.milksu.manager.ui.theme.LocalModuleDescriptionMaxLines
 import io.milksu.manager.ui.util.getSuperuserCount
-import io.milksu.manager.ui.util.ManagerHiding
 import io.milksu.manager.ui.util.install
 import io.milksu.manager.ui.util.rememberBlurBackdrop
 import io.milksu.manager.ui.util.rememberContentReady
@@ -213,9 +218,6 @@ class MainActivity : ComponentActivity() {
                             onContentReady = {
                                 if (!contentReady) {
                                     contentReady = true
-                                    window.decorView.doOnPreDraw {
-                                        window.decorView.post { ManagerHiding.onMainReady() }
-                                    }
                                 }
                             },
                         )
@@ -284,12 +286,18 @@ class MainActivity : ComponentActivity() {
                             else -> contentReady = true
                         }
                     }
-                    when (uiMode) {
-                        UiMode.Material -> androidx.compose.material3.Scaffold(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainer
-                        ) { navDisplay() }
+                    var splashDismissed by remember { mutableStateOf(false) }
+                    Box(Modifier.fillMaxSize()) {
+                        when (uiMode) {
+                            UiMode.Material -> androidx.compose.material3.Scaffold(
+                                containerColor = androidx.compose.ui.graphics.Color.Transparent
+                            ) { navDisplay() }
 
-                        UiMode.Miuix -> Scaffold { navDisplay() }
+                            UiMode.Miuix -> Scaffold(containerColor = androidx.compose.ui.graphics.Color.Transparent) { navDisplay() }
+                        }
+                        if (!splashDismissed) {
+                            SplashScreen(isReady = true, onDismissed = { splashDismissed = true })
+                        }
                     }
                 }
             }
@@ -300,7 +308,6 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         intentChannel.trySend(intent)
-        if (contentReady) ManagerHiding.onMainReady()
     }
 }
 
@@ -431,6 +438,7 @@ private fun MainScreenContent(
         NavigationBadgeState()
     }
     val uiMode = LocalUiMode.current
+    val pageBackgrounds = remember { EasySuPageBackgrounds.shuffled() }
     val surfaceColor = when (uiMode) {
         UiMode.Material -> MaterialTheme.colorScheme.surface // Blur is not used in Material, this is just a placeholder
         UiMode.Miuix -> MiuixTheme.colorScheme.surface
@@ -438,7 +446,7 @@ private fun MainScreenContent(
     val blurBackdrop = rememberBlurBackdrop(enableBlur)
 
     val backdrop = rememberLayerBackdrop {
-        drawRect(surfaceColor)
+        drawRect(surfaceColor.copy(alpha = 0.16f))
         drawContent()
     }
 
@@ -487,9 +495,13 @@ private fun MainScreenContent(
                     ),
                 ) { page ->
                     val isCurrentPage = page == settledPage
+                    CompositionLocalProvider(
+                        LocalEasySuPageBackground provides pageBackgrounds[page % pageBackgrounds.size]
+                    ) {
                     Box(Modifier.fillMaxSize().focusProperties {
                         onEnter = { if (!isCurrentPage) cancelFocusChange() }
                     }.focusGroup()) {
+                        if (tabs[page] == MainTab.HOME) EasySuAnimatedBackground() else EasySuPageBackground()
                         tabStates.SaveableStateProvider(tabs[page].name) {
                             when (tabs[page]) {
                                 MainTab.HOME -> if (contentReady || isCurrentPage) HomePager(navController, bottomInnerPadding, isCurrentPage)
@@ -500,9 +512,11 @@ private fun MainScreenContent(
                                 MainTab.MODULE -> if (contentReady || isCurrentPage) {
                                     if (isFullFeatured) ModulePager(bottomInnerPadding, isCurrentPage) else RootUnavailableContent()
                                 }
+                                MainTab.TERMINAL -> if (contentReady || isCurrentPage) TerminalPage(bottomInnerPadding)
                                 MainTab.SETTINGS -> if (contentReady || isCurrentPage) SettingPager(navController, bottomInnerPadding, isCurrentPage)
                             }
                         }
+                    }
                     }
                 }
             }
@@ -529,7 +543,7 @@ private fun MainScreenContent(
                     }
                 }
 
-                UiMode.Miuix -> Scaffold { _ ->
+                UiMode.Miuix -> Scaffold(containerColor = androidx.compose.ui.graphics.Color.Transparent) { _ ->
                     Row {
                         SideRail(navigationBadge)
                         Box(
@@ -564,7 +578,7 @@ private fun MainScreenContent(
                     pagerContent(innerPadding.calculateBottomPadding())
                 }
 
-                UiMode.Miuix -> Scaffold(bottomBar = bottomBar) { innerPadding ->
+                UiMode.Miuix -> Scaffold(bottomBar = bottomBar, containerColor = androidx.compose.ui.graphics.Color.Transparent) { innerPadding ->
                     pagerContent(innerPadding.calculateBottomPadding())
                 }
             }

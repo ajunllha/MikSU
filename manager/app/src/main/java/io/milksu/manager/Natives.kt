@@ -37,7 +37,7 @@ object Natives {
         null
     } catch (error: LinkageError) {
         runCatching {
-            android.util.Log.e("MilkSU", "Native bridge unavailable: ${Build.SUPPORTED_ABIS?.joinToString()}", error)
+            android.util.Log.e("StarSU", "Native bridge unavailable: ${Build.SUPPORTED_ABIS?.joinToString()}", error)
         }
         error
     }
@@ -71,7 +71,7 @@ object Natives {
         get() = nativeOr(false) { NativeBridge.isManager }
 
     val isManagerHideSupported: Boolean
-        get() = nativeOr(false) { NativeBridge.isManagerHideSupported }
+        get() = false // StarSU: manager hiding / dynamic manager disabled
 
     fun verifyManagerAccess(): Boolean = nativeOr(false) { NativeBridge.verifyManagerAccess() }
 

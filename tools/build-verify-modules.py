@@ -10,7 +10,7 @@ import sys
 
 KMIS = (
     "android12-5.10", "android13-5.10", "android13-5.15", "android14-5.15",
-    "android14-6.1", "android15-6.6", "android16-6.12", "android17-6.18",
+    "android14-6.1", "android16-6.12",
 )
 
 
@@ -36,7 +36,7 @@ def main() -> int:
             if data[:4] != b"\x7fELF" or int.from_bytes(data[18:20], "little") != 183:
                 errors.append(f"{path.name} is not an AArch64 ELF")
             if suffix == "kernelsu":
-                if f"welcome to MilkSU version {version_code}, package name ".encode() not in data:
+                if f"welcome to StarSU version {version_code}, package name ".encode() not in data:
                     errors.append(f"{path.name} has a stale root version")
                 if signing["KSU_EXPECTED_HASH"].encode() not in data:
                     errors.append(f"{path.name} has a stale Manager signing certificate")

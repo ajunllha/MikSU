@@ -14,6 +14,7 @@ import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -140,6 +141,7 @@ enum class BottomBarDestination(
     Kpm(R.string.kpm_title, Icons.Rounded.Memory),
     SuperUser(R.string.superuser, Icons.Rounded.Security),
     Module(R.string.module, Icons.Rounded.Extension),
+    Terminal(R.string.terminal, Icons.Rounded.Terminal),
     Setting(R.string.settings, Icons.Rounded.Settings)
 }
 

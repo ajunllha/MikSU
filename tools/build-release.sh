@@ -137,7 +137,7 @@ PY
             -Pkotlin.compiler.execution.strategy=in-process
             -Pandroid.injected.testOnly=false
             --init-script "$signing_init"
-            "-PKSU_PACKAGE_NAME=$MILKSU_PACKAGE_NAME" -PKSU_NAME=39su78
+            "-PKSU_PACKAGE_NAME=$MILKSU_PACKAGE_NAME" -PKSU_NAME=StarSU
             "-PMILKSU_ABIS=$abis"
         )
         case "$stage" in
@@ -181,7 +181,7 @@ version_file, directory = map(pathlib.Path, sys.argv[1:3])
 version = dict(line.split("=", 1) for line in version_file.read_text().splitlines() if "=" in line)
 name = version["MILKSU_VERSION_NAME"]
 code = version.get("MILKSU_MANAGER_VERSION_CODE", version["MILKSU_VERSION_CODE"])
-target = directory / f"MilkSU_{name}_{code}.apk"
+target = directory / f"StarSU_{name}_{code}.apk"
 shutil.copy2(directory / sys.argv[3], target)
 print(f"Stable release APK: {target}")
 PY
