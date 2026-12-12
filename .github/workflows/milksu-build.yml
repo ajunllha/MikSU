@@ -1,4 +1,4 @@
-name: Build MilkSU
+name: Build StarSU
 
 on:
   workflow_dispatch:
@@ -96,7 +96,7 @@ jobs:
         if: inputs.kmi_scope == 'all'
         shell: bash
         run: |
-          for kmi in android13-5.10 android13-5.15 android14-5.15 android15-6.6 android16-6.12 android17-6.18; do
+          for kmi in android13-5.10 android13-5.15 android14-5.15 android16-6.12; do
             sudo --preserve-env=MILKSU_SIGNING_PROFILE,MILKSU_REQUIRE_RELEASE_SIGNING env MILKSU_ROOT="$GITHUB_WORKSPACE" MILKSU_CACHE="$MILKSU_CACHE" bash tools/build-lkm.sh "$kmi" both
           done
 
@@ -112,10 +112,10 @@ jobs:
             sudo --preserve-env=MILKSU_SIGNING_PROFILE,MILKSU_REQUIRE_RELEASE_SIGNING env MILKSU_ROOT="$GITHUB_WORKSPACE" MILKSU_CACHE="$MILKSU_CACHE" MILKSU_ABIS="$MILKSU_ABIS" MILKSU_REQUIRE_FULL_MATRIX="$MILKSU_REQUIRE_FULL_MATRIX" bash tools/build-release.sh "$stage"
           done
 
-      - name: Upload MilkSU build products
+      - name: Upload StarSU build products
         uses: actions/upload-artifact@v7
         with:
-          name: MilkSU-universal
+          name: StarSU-universal
           path: |
             out/manager/*.apk
             out/aarch64/*.ko
@@ -132,5 +132,21 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: MilkSU-build-logs
+          name: StarSU-build-logs
           path: out/build-logs/
+
+      - name: Upload Manager
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: Manager
+          path: out/manager/*.apk
+          if-no-files-found: ignore
+
+      - name: Upload aarch64-android16-6.12-lkm
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: aarch64-android16-6.12-lkm
+          path: out/aarch64/android16-6.12_*.ko
+          if-no-files-found: ignore
