@@ -213,6 +213,181 @@ index bbd3f4d..e8acb2e 100644
  }
  
  bool verify_manager_access() {
+diff --git a/manager/app/src/main/java/io/milksu/manager/ui/MainActivity.kt b/manager/app/src/main/java/io/milksu/manager/ui/MainActivity.kt
+index 6a75f1e..82d1059 100644
+--- a/manager/app/src/main/java/io/milksu/manager/ui/MainActivity.kt
++++ b/manager/app/src/main/java/io/milksu/manager/ui/MainActivity.kt
+@@ -529,7 +529,7 @@ private fun MainScreenContent(
+ 
+             when (uiMode) {
+                 UiMode.Material -> androidx.compose.material3.Scaffold(
+-                    containerColor = MaterialTheme.colorScheme.surfaceContainer
++                    containerColor = androidx.compose.ui.graphics.Color.Transparent
+                 ) {
+                     Row {
+                         SideRail(navigationBadge)
+@@ -573,7 +573,7 @@ private fun MainScreenContent(
+             when (uiMode) {
+                 UiMode.Material -> androidx.compose.material3.Scaffold(
+                     bottomBar = bottomBar,
+-                    containerColor = MaterialTheme.colorScheme.surfaceContainer
++                    containerColor = androidx.compose.ui.graphics.Color.Transparent
+                 ) { innerPadding ->
+                     pagerContent(innerPadding.calculateBottomPadding())
+                 }
+diff --git a/manager/app/src/main/java/io/milksu/manager/ui/component/EasySuGlass.kt b/manager/app/src/main/java/io/milksu/manager/ui/component/EasySuGlass.kt
+index 3458561..278507b 100644
+--- a/manager/app/src/main/java/io/milksu/manager/ui/component/EasySuGlass.kt
++++ b/manager/app/src/main/java/io/milksu/manager/ui/component/EasySuGlass.kt
+@@ -89,14 +89,23 @@ val EasySuPageBackgrounds = listOf(
+ 
+ val LocalEasySuPageBackground = staticCompositionLocalOf { R.drawable.easysu_banner }
+ 
++/** Photos carrying baked-in text: show whole (Fit on black), never Crop. */
++val EasySuTextBackgrounds = setOf(
++    R.drawable.easysu_page_bg_3,
++    R.drawable.easysu_page_bg_4,
++    R.drawable.easysu_page_bg_5,
++)
++
+ /** Full-page photo background with a dark scrim so text stays readable. */
+ @Composable
+ fun EasySuPageBackground(modifier: Modifier = Modifier) {
+-    Box(modifier.fillMaxSize()) {
++    val resId = LocalEasySuPageBackground.current
++    val isTextPhoto = resId in EasySuTextBackgrounds
++    Box(modifier.fillMaxSize().background(Color.Black)) {
+         Image(
+-            painter = painterResource(LocalEasySuPageBackground.current),
++            painter = painterResource(resId),
+             contentDescription = null,
+-            contentScale = ContentScale.Crop,
++            contentScale = if (isTextPhoto) ContentScale.Fit else ContentScale.Crop,
+             modifier = Modifier.fillMaxSize(),
+         )
+         Box(
+@@ -151,8 +160,8 @@ fun Modifier.easySuSeaCard(resId: Int, shape: RoundedCornerShape): Modifier =
+         .background(
+             Brush.verticalGradient(
+                 listOf(
+-                    Color(0xFF04102E).copy(alpha = 0.18f),
+-                    Color(0xFF04102E).copy(alpha = 0.55f),
++                    Color(0xFF04102E).copy(alpha = 0.35f),
++                    Color(0xFF04102E).copy(alpha = 0.68f),
+                 )
+             )
+         )
+@@ -211,19 +220,23 @@ fun EasySuAnimatedBackground(modifier: Modifier = Modifier) {
+         val rnd = Random(7)
+         List(90) { Triple(rnd.nextFloat(), rnd.nextFloat(), rnd.nextFloat() * 6.28f) }
+     }
+-    Box(modifier.clip(RoundedCornerShape(0.dp))) {
++    val resId = LocalEasySuPageBackground.current
++    val isTextPhoto = resId in EasySuTextBackgrounds
++    Box(modifier.clip(RoundedCornerShape(0.dp)).background(Color.Black)) {
+         Image(
+-            painter = painterResource(LocalEasySuPageBackground.current),
++            painter = painterResource(resId),
+             contentDescription = null,
+-            contentScale = ContentScale.Crop,
++            contentScale = if (isTextPhoto) ContentScale.Fit else ContentScale.Crop,
+             modifier = Modifier
+                 .matchParentSize()
+                 .graphicsLayer {
+-                    val scale = 1.14f - 0.14f * phase
++                    // Floor stays >1 and pan stays inside the overscan
++                    // margin, so edges never show. Text photos don't move.
++                    val scale = if (isTextPhoto) 1f else 1.16f - 0.08f * phase
+                     scaleX = scale
+                     scaleY = scale
+-                    translationX = (phase - 0.5f) * 36f
+-                    translationY = (0.5f - phase) * 14f
++                    translationX = if (isTextPhoto) 0f else (phase - 0.5f) * 16f
++                    translationY = if (isTextPhoto) 0f else (0.5f - phase) * 8f
+                 },
+         )
+         Canvas(Modifier.matchParentSize()) {
+@@ -273,7 +286,7 @@ fun EasySuHero(modifier: Modifier = Modifier) {
+             Modifier.matchParentSize().background(
+                 Brush.horizontalGradient(
+                     listOf(
+-                        Color(0xFF04102E).copy(alpha = 0.55f),
++                        Color(0xFF04102E).copy(alpha = 0.68f),
+                         Color.Transparent,
+                     )
+                 )
+diff --git a/manager/app/src/main/java/io/milksu/manager/ui/component/bottombar/BottomBarMaterial.kt b/manager/app/src/main/java/io/milksu/manager/ui/component/bottombar/BottomBarMaterial.kt
+index eef2786..6ce9dcf 100644
+--- a/manager/app/src/main/java/io/milksu/manager/ui/component/bottombar/BottomBarMaterial.kt
++++ b/manager/app/src/main/java/io/milksu/manager/ui/component/bottombar/BottomBarMaterial.kt
+@@ -1,7 +1,27 @@
+ package io.milksu.manager.ui.component.bottombar
+ 
++import androidx.compose.foundation.background
++import androidx.compose.foundation.border
++import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.WindowInsets
+-import androidx.compose.foundation.layout.WindowInsetsSides
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.unit.dp
++import androidx.compose.foundation.background
++import androidx.compose.foundation.border
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.WindowInsets
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.unit.dpSides
+ import androidx.compose.foundation.layout.displayCutout
+ import androidx.compose.foundation.layout.only
+ import androidx.compose.foundation.layout.systemBars
+@@ -46,6 +66,16 @@ fun BottomBarMaterial(navigationBadge: NavigationBadgeState) {
+         Triple(R.string.settings, Icons.Filled.Settings, Icons.Outlined.Settings)
+     ).let { destinations -> mainPagerState.tabs.map { destinations[it.ordinal] } }
+ 
++    // Glass capsule matching the Miuix floating bar: translucent dark
++    // fill + hairline border, page photo shows through.
++    Box(
++        Modifier
++            .fillMaxWidth()
++            .padding(horizontal = 16.dp, vertical = 8.dp)
++            .clip(RoundedCornerShape(999.dp))
++            .background(Color(0xFF0A1E52).copy(alpha = 0.45f))
++            .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(999.dp))
++    ) {
+     ShortNavigationBar(
+         containerColor = androidx.compose.ui.graphics.Color.Transparent,
+         windowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout).only(
+@@ -68,6 +98,13 @@ fun BottomBarMaterial(navigationBadge: NavigationBadgeState) {
+                         badge = badgeFor(mainPagerState.tabs[index], navigationBadge),
+                     )
+                 },
++                colors = androidx.compose.material3.ShortNavigationBarItemDefaults.colors(
++                    selectedIconColor = Color.White,
++                    selectedTextColor = Color.White,
++                    unselectedIconColor = Color.White.copy(alpha = 0.75f),
++                    unselectedTextColor = Color.White.copy(alpha = 0.75f),
++                    selectedIndicatorColor = Color.White.copy(alpha = 0.22f),
++                ),
+                 label = {
+                     Text(
+                         stringResource(label),
+@@ -78,6 +115,7 @@ fun BottomBarMaterial(navigationBadge: NavigationBadgeState) {
+             )
+         }
+     }
++    }
+ }
+ 
+ @Composable
 diff --git a/manager/app/src/main/java/io/milksu/manager/ui/component/dialog/ManagerHideDialog.kt b/manager/app/src/main/java/io/milksu/manager/ui/component/dialog/ManagerHideDialog.kt
 deleted file mode 100644
 index 2027332..0000000
@@ -524,6 +699,130 @@ index 2027332..0000000
 -        }
 -    }
 -}
+diff --git a/manager/app/src/main/java/io/milksu/manager/ui/screen/home/HomeMaterial.kt b/manager/app/src/main/java/io/milksu/manager/ui/screen/home/HomeMaterial.kt
+index 6cb552e..eeb17d8 100644
+--- a/manager/app/src/main/java/io/milksu/manager/ui/screen/home/HomeMaterial.kt
++++ b/manager/app/src/main/java/io/milksu/manager/ui/screen/home/HomeMaterial.kt
+@@ -95,7 +95,7 @@ fun HomePagerMaterial(
+                 .nestedScroll(scrollBehavior.nestedScrollConnection)
+                 .verticalScroll(rememberScrollState())
+                 .padding(horizontal = 16.dp),
+-            verticalArrangement = Arrangement.spacedBy(13.dp)
++            verticalArrangement = Arrangement.spacedBy(12.dp)
+         ) {
+             io.milksu.manager.ui.component.EasySuHero(Modifier.fillMaxWidth().height(132.dp))
+             if (state.checkUpdateEnabled) {
+@@ -201,7 +201,7 @@ private fun StatusCard(
+     state: HomeUiState,
+     actions: HomeActions,
+ ) {
+-    Column(verticalArrangement = Arrangement.spacedBy(13.dp)) {
++    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+         val ksuActive = state.ksuVersion != null
+         val notInstalled = !ksuActive && state.kernelVersion.isGKI()
+ 
+@@ -210,7 +210,7 @@ private fun StatusCard(
+         } else {
+             MaterialTheme.colorScheme.errorContainer
+         }
+-        val contentColor = MaterialTheme.colorScheme.contentColorFor(containerColor)
++        val contentColor = Color.White // on sea photo card
+ 
+         val statusIcon = when {
+             ksuActive -> Icons.Rounded.CheckCircle
+@@ -437,7 +437,7 @@ private fun InfoCard(
+ 
+     Column(
+         modifier = modifier,
+-        verticalArrangement = Arrangement.spacedBy(13.dp),
++        verticalArrangement = Arrangement.spacedBy(12.dp),
+     ) {
+         SegmentedColumn(modifier = Modifier.fillMaxWidth()) {
+             item {
+diff --git a/manager/app/src/main/java/io/milksu/manager/ui/screen/home/HomeMiuix.kt b/manager/app/src/main/java/io/milksu/manager/ui/screen/home/HomeMiuix.kt
+index 6a712e9..d6b5421 100644
+--- a/manager/app/src/main/java/io/milksu/manager/ui/screen/home/HomeMiuix.kt
++++ b/manager/app/src/main/java/io/milksu/manager/ui/screen/home/HomeMiuix.kt
+@@ -120,7 +120,7 @@ fun HomePagerMiuix(
+                     .scrollEndHaptic()
+                     .overScrollVertical()
+                     .nestedScroll(scrollBehavior.nestedScrollConnection)
+-                    .padding(horizontal = 12.dp),
++                    .padding(horizontal = 16.dp),
+                 contentPadding = innerPadding,
+                 overscrollEffect = null,
+             ) {
+@@ -312,6 +312,7 @@ private fun StatusCard(
+                                 ) {
+                                     Text(
+                                         text = workingMode,
++                                        color = Color.White,
+                                         fontSize = 16.sp,
+                                         fontWeight = FontWeight.Medium,
+                                     )
+@@ -326,6 +327,7 @@ private fun StatusCard(
+                                 Column {
+                                     Text(
+                                         text = workingText,
++                                        color = Color.White,
+                                         fontSize = 22.sp,
+                                         fontWeight = FontWeight.SemiBold,
+                                     )
+@@ -337,6 +339,7 @@ private fun StatusCard(
+                                                 "${state.ksuVersion}-${state.kernelUAPIVersion}"
+                                             ),
+                                             modifier = Modifier.weight(1f, fill = false),
++                                            color = Color.White.copy(alpha = 0.85f),
+                                             fontSize = 15.sp,
+                                         )
+                                         if (state.showCustomLkmBadge) {
+@@ -495,19 +498,19 @@ private fun InfoCard(
+                 modifier = Modifier
+                     .padding(end = 12.dp)
+                     .size(24.dp),
+-                tint = colorScheme.onSurface,
++                tint = Color.White,
+             )
+             Column {
+                 Text(
+                     text = title,
+                     fontSize = MiuixTheme.textStyles.headline1.fontSize,
+                     fontWeight = FontWeight.Medium,
+-                    color = colorScheme.onSurface,
++                    color = Color.White,
+                 )
+                 Text(
+                     text = content,
+                     fontSize = MiuixTheme.textStyles.body2.fontSize,
+-                    color = colorScheme.onSurfaceVariantSummary,
++                    color = Color.White.copy(alpha = 0.85f),
+                     modifier = Modifier.padding(top = 2.dp),
+                 )
+             }
+@@ -532,7 +535,10 @@ private fun InfoCard(
+         modifier = modifier,
+         verticalArrangement = Arrangement.spacedBy(12.dp),
+     ) {
+-        Card(modifier = Modifier.fillMaxWidth()) {
++        Card(
++            modifier = Modifier.fillMaxWidth().easySuSeaCard(R.drawable.easysu_card_sea_2, androidx.compose.foundation.shape.RoundedCornerShape(28.dp)),
++            colors = CardDefaults.defaultColors(color = Color.Transparent),
++        ) {
+             Column(modifier = Modifier.padding(16.dp)) {
+                 InfoText(
+                     icon = Icons.Filled.Tag,
+@@ -564,7 +570,10 @@ private fun InfoCard(
+                 )
+             }
+         }
+-        Card(modifier = Modifier.fillMaxWidth()) {
++        Card(
++            modifier = Modifier.fillMaxWidth().easySuSeaCard(R.drawable.easysu_card_sea_3, androidx.compose.foundation.shape.RoundedCornerShape(28.dp)),
++            colors = CardDefaults.defaultColors(color = Color.Transparent),
++        ) {
+             Column(modifier = Modifier.padding(16.dp)) {
+                 InfoText(
+                     icon = Icons.Filled.Security,
 diff --git a/manager/app/src/main/java/io/milksu/manager/ui/screen/settings/SettingsScreen.kt b/manager/app/src/main/java/io/milksu/manager/ui/screen/settings/SettingsScreen.kt
 index 9b2d1d0..c50a395 100644
 --- a/manager/app/src/main/java/io/milksu/manager/ui/screen/settings/SettingsScreen.kt
@@ -630,6 +929,19 @@ index 392d8a0..ce3aeaa 100644
      val onSetSulogEnabled: (Boolean) -> Unit,
      val onSetAdbRootEnabled: (Boolean) -> Unit,
      val onSetShellSuAdbOnlyEnabled: (Boolean) -> Unit,
+diff --git a/manager/app/src/main/java/io/milksu/manager/ui/screen/terminal/TerminalPage.kt b/manager/app/src/main/java/io/milksu/manager/ui/screen/terminal/TerminalPage.kt
+index 2547975..8610dd4 100644
+--- a/manager/app/src/main/java/io/milksu/manager/ui/screen/terminal/TerminalPage.kt
++++ b/manager/app/src/main/java/io/milksu/manager/ui/screen/terminal/TerminalPage.kt
+@@ -116,7 +116,7 @@ fun TerminalPage(bottomPadding: Dp) {
+         modifier = Modifier.fillMaxSize().statusBarsPadding().padding(bottom = bottomPadding),
+     ) {
+         SingleChoiceSegmentedButtonRow(
+-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
++            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+         ) {
+             SegmentedButton(
+                 selected = tab == 0,
 diff --git a/manager/app/src/main/res/values-zh-rCN/strings.xml b/manager/app/src/main/res/values-zh-rCN/strings.xml
 index 5677693..db25416 100644
 --- a/manager/app/src/main/res/values-zh-rCN/strings.xml
